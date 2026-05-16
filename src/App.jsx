@@ -53,7 +53,7 @@ function calcHeight(ms) {
 export default function App() {
   const [phase, setPhase] = useState('idle')
   const [elapsed, setElapsed] = useState(0)
-  const [unit, setUnit] = useState('both')
+  const [unit, setUnit] = useState('m')
   const [history, setHistory] = useState([])
   const [howToOpen, setHowToOpen] = useState(false)
   const [pulsing, setPulsing] = useState(false)
@@ -69,6 +69,8 @@ export default function App() {
   const resultRef = useRef(null)
   const measureCountRef = useRef(0)
   const touchRef = useRef({ startX: 0, startY: 0, dir: null })
+  const sheetRef = useRef(null)
+  const sheetDragRef = useRef({ startY: 0, dragging: false })
 
   const triggerPulse = () => {
     setPulsing(true)
@@ -171,6 +173,43 @@ export default function App() {
     setSwipeOpenId(swipeDx <= SWIPE_THRESH ? id : null)
   }
 
+  const handleSheetPointerDown = (e) => {
+    sheetDragRef.current.startY = e.clientY
+    sheetDragRef.current.dragging = true
+    e.currentTarget.setPointerCapture(e.pointerId)
+    if (sheetRef.current) sheetRef.current.style.transition = 'none'
+  }
+
+  const handleSheetPointerMove = (e) => {
+    if (!sheetDragRef.current.dragging) return
+    e.preventDefault()
+    const dy = Math.max(0, e.clientY - sheetDragRef.current.startY)
+    if (sheetRef.current) sheetRef.current.style.transform = `translateY(${dy}px)`
+  }
+
+  const handleSheetPointerUp = (e) => {
+    if (!sheetDragRef.current.dragging) return
+    sheetDragRef.current.dragging = false
+    const dy = Math.max(0, e.clientY - sheetDragRef.current.startY)
+    if (!sheetRef.current) return
+    sheetRef.current.style.transition = ''
+    if (dy > 100) {
+      sheetRef.current.style.transform = 'translateY(100%)'
+      setTimeout(() => {
+        setHowToOpen(false)
+        if (sheetRef.current) {
+          sheetRef.current.style.transform = ''
+          sheetRef.current.style.transition = ''
+        }
+      }, 380)
+    } else {
+      sheetRef.current.style.transform = 'translateY(0)'
+      setTimeout(() => {
+        if (sheetRef.current) sheetRef.current.style.transform = ''
+      }, 380)
+    }
+  }
+
   const result = phase === 'stopped' ? resultRef.current : null
 
   return (
@@ -204,7 +243,6 @@ export default function App() {
         <p className="hint">
           {phase === 'idle'    && 'Drop the stone — tap START the moment you release it'}
           {phase === 'running' && 'Tap STOP the instant you hear it hit the ground'}
-          {phase === 'stopped' && `Fall time · ${(elapsed / 1000).toFixed(3)} s`}
         </p>
 
         {phase !== 'stopped' && (
@@ -219,7 +257,7 @@ export default function App() {
         {result && (
           <div className="result-card">
             <div className="unit-tabs">
-              {[['both', 'BOTH'], ['m', 'M'], ['ft', 'FT']].map(([val, label]) => (
+              {[['m', 'M'], ['ft', 'FT']].map(([val, label]) => (
                 <button
                   key={val}
                   className={`unit-tab${unit === val ? ' active' : ''}`}
@@ -229,13 +267,13 @@ export default function App() {
                 </button>
               ))}
             </div>
-            {(unit === 'both' || unit === 'm') && (
+            {unit === 'm' && (
               <div className="result-row">
                 <span className="result-num">{result.meters.toFixed(1)}</span>
                 <span className="result-unit">meters</span>
               </div>
             )}
-            {(unit === 'both' || unit === 'ft') && (
+            {unit === 'ft' && (
               <div className="result-row">
                 <span className="result-num">{result.feet.toFixed(1)}</span>
                 <span className="result-unit">feet</span>
@@ -338,11 +376,23 @@ export default function App() {
         className={`sheet-overlay${howToOpen ? ' open' : ''}`}
         onClick={() => setHowToOpen(false)}
       >
-        <div className="bottom-sheet" onClick={e => e.stopPropagation()}>
-          <div className="sheet-handle" />
-          <div className="sheet-header">
-            <span className="sheet-title">How to Use</span>
-            <button className="sheet-close" onClick={() => setHowToOpen(false)}>✕</button>
+        <div
+          className="bottom-sheet"
+          ref={sheetRef}
+          onClick={e => e.stopPropagation()}
+        >
+          <div
+            className="sheet-drag-zone"
+            onPointerDown={handleSheetPointerDown}
+            onPointerMove={handleSheetPointerMove}
+            onPointerUp={handleSheetPointerUp}
+            onPointerCancel={handleSheetPointerUp}
+          >
+            <div className="sheet-handle" />
+            <div className="sheet-header">
+              <span className="sheet-title">How to Use</span>
+              <button className="sheet-close" onClick={() => setHowToOpen(false)}>✕</button>
+            </div>
           </div>
           <div className="sheet-body">
             <ol>
